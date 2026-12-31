@@ -60,8 +60,12 @@ def run_demo():
     cache_id = cache_mgr.create_file_cache(dummy_manual, "quarterly-compliance-manual", ttl_minutes=10)
     
     status = cache_mgr.get_cache_status(dummy_manual)
-    print(f"Successfully cached {dummy_manual} with Google Gemini API!")
+    if status.get("mock"):
+        print(f"Created a local mock cache record for {dummy_manual}; no Google cache was created.")
+    else:
+        print(f"Created a Google CachedContent entry for {dummy_manual}.")
     print(f"Cache ID: {status.get('cache_id')}")
+    print(f"Mock/local record: {status.get('mock')}")
     print(f"Expires In: {int(status.get('expires_at') - time.time())} seconds")
     
     # Cleanup
