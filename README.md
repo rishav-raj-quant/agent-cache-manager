@@ -1,65 +1,47 @@
-# 📦 Agent Cache Manager: Caching-First Prompt Orchestrator
+# Agent Cache Manager — Prompt Layout and Context Compaction
 
-[![Gemini](https://img.shields.io/badge/API-Gemini_Context_Caching-red.svg?style=for-the-badge&logo=google&logoColor=white)](https://deepmind.google/technologies/gemini/)
-[![Python Version](https://img.shields.io/badge/Python-3.10%2B-darkgreen.svg?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+This repository contains three Python helpers for organizing agent prompts and experimenting with Gemini context caching.
 
-A Python framework designed to organize agent conversation history, manage token memory overhead, and integrate directly with Gemini’s **CachedContent Context Caching API** to save up to **90%** on token billing during long-context conversations.
+## Components
 
----
+### AgentContextSplitter
 
-## 💡 The Problem: Prompt Cache Expiration & Linear Context Bloat
+Builds a prompt with a system instruction, optional reference text and tool descriptions first, followed by conversation history and the current query. This makes the intended static and dynamic sections visible in the prompt string. It does not itself create a provider-side cache or guarantee cache hits.
 
-When building conversational agents:
-1. **Dynamic Shifts Invalidate Caches**: Adding user-assistant exchanges in a traditional thread changes the prompt prefix on every turn. This prevents LLM caching systems from reusing context, requiring full token re-processing fees on every single message.
-2. **Context Window Inflation**: As discussions progress, reference documents, tool schemas, and logs are repeatedly sent to the API, ballooning costs.
+### EpisodicSummaryCompactor
 
-This framework optimizes conversation graphs to enforce caching-alignment.
+When a conversation exceeds a configured number of turns, it sends the older middle turns to Gemini for summarization if a Google API key is configured. Without a key, it inserts a clearly labelled mock summary. The summary may omit details, so inspect it before relying on it as memory.
 
----
+### GeminiContextCacheManager
 
-## ✨ Features & Architecture
+Reads a local UTF-8 text file and attempts to create a Gemini CachedContent entry through the Google Generative AI SDK. It records the returned identifier and expiry time in local process memory. If no key is configured or the API call fails, it creates a local mock record instead. A mock record is not a Google cache.
 
-### 1. `AgentContextSplitter`
-- Splits prompt payloads into a **Static Prefix** (System Instructions, reference manuals, tool sets) and a **Dynamic Suffix** (the active query). 
-- Ensures the static block is sent first and remains completely stable across queries, maximizing prompt caching efficiency.
+The current implementation does not support PDF parsing, binary files, remote cache-status polling or automatic use of the returned cache ID in a model-generation call.
 
-### 2. `EpisodicSummaryCompactor`
-- Constrains the dynamic context growth. 
-- When the history grows past user-defined thresholds (e.g., 6 turns), it intercepts the conversation, summarizes older turns, and replaces them with a single consolidated summary block in the prefix.
+## Install and run
 
-### 3. `GeminiContextCacheManager`
-- Direct interface with `google-generativeai` SDK's `CachedContent` API. 
-- Creates, tracks, and manages long-lived server-side context caches for large documents (PDFs, source code files) with configurable Time-To-Live (TTL) cycles.
+Install dependencies:
 
----
+    pip install -r requirements.txt
 
-## 📂 Project Directory Structure
-```
-agent-cache-manager/
-├── README.md               # Technical system manual (this file)
-├── requirements.txt        # Core package dependencies
-├── cache_manager.py        # Framework classes (Splitter, Compactor, Caching)
-└── demo.py                 # Live scenarios simulation script
-```
+Create a .env file if you want to test the Gemini API path:
 
----
+    GOOGLE_API_KEY=your_api_key
 
-## ⚙️ Quick Start Installation
+Run the example:
 
-### 1. Install Dependencies
-```bash
-pip install -r requirements.txt
-```
+    python demo.py
 
-### 2. Add API Key
-Add your `.env` configuration file:
-```env
-GOOGLE_API_KEY=your_gemini_api_key_here
-```
+The demo creates a temporary text file and removes it when it finishes. It reports whether the cache record was created remotely or locally in mock mode.
 
-### 3. Run the Demonstration
-Execute the demo script to verify all splitter, compactor, and caching manager modules:
-```bash
-python demo.py
-```
-This simulation will demonstrate how chat logs are dynamically compacted and how files are registered with the Gemini CachedContent API.
+## Important limitations
+
+- The prompt splitter only changes string layout; it does not measure cache hits.
+- The summary compactor can lose details and should not replace source conversation records.
+- The context cache manager's local metadata is not a live view of Google's cache service.
+- No token-savings percentage or billing reduction has been measured in this repository.
+- The Gemini SDK method and model availability should be checked against current provider documentation before use.
+- The demo sends conversation text and file content to Google when the API path is enabled. Do not use private or sensitive data without appropriate authorization.
+- The repository does not currently include an automated test suite.
+
+This is a small integration experiment, not a production memory or caching framework.
