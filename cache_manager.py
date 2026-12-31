@@ -1,3 +1,4 @@
+import datetime
 import os
 import time
 from dotenv import load_dotenv
@@ -12,9 +13,8 @@ if api_key:
 
 class AgentContextSplitter:
     """
-    Orchestrates agent message prompts to maximize prompt cache hit ratios.
-    Organizes prompts so the static prefix (system prompt, tools, docs) stays unchanged,
-    while the dynamic user query is appended only at the end.
+    Formats a prompt with a stable static section followed by mutable conversation context.
+    This layout can help keep a prefix consistent, but does not guarantee provider cache hits.
     """
     def __init__(self, system_instruction: str, static_docs: list = None, tools: list = None):
         self.system_instruction = system_instruction
@@ -65,8 +65,7 @@ class AgentContextSplitter:
 class EpisodicSummaryCompactor:
     """
     Compacts agent conversation history by summarising older turns.
-    Prevents linear context growth (which invalidates caches and increases bills)
-    by compressing conversational memory in-place.
+    Reduces the number of retained conversation turns by summarizing older messages.
     """
     def __init__(self, max_turns: int = 6):
         self.max_turns = max_turns
@@ -84,7 +83,7 @@ class EpisodicSummaryCompactor:
         turns_to_summarize = chat_history[1:-2]
         intact_turns = [chat_history[0]] + chat_history[-2:]
         
-        summary_payload = "Summarise the following dialog exchanges to retain core patient details, codes, or instructions:\n"
+        summary_payload = "Summarize the following conversation, retaining key facts, decisions, constraints, open questions and instructions:\n"
         for turn in turns_to_summarize:
             role = "User" if turn["role"] == "user" else "Agent"
             summary_payload += f"{role}: {turn['content']}\n"
@@ -113,8 +112,8 @@ class EpisodicSummaryCompactor:
 
 class GeminiContextCacheManager:
     """
-    Coordinates long-lived, high-volume context caching using Gemini SDK's CachedContent.
-    Perfect for attaching 10MB+ manuals or codebases to a persistent cache.
+    Wraps the Gemini SDK CachedContent creation call and keeps local metadata about the returned cache.
+    The local status record is not a provider-side cache health check.
     """
     def __init__(self):
         self.active_caches = {}  # key: filepath, val: cache_metadata
